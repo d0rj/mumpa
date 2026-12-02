@@ -36,6 +36,32 @@ class _HomePage extends StatelessWidget {
             icon: const Icon(Icons.folder_open_rounded, size: 18),
             label: Text(tr("Моя музыка с диска")),
           ),
+          TextButton.icon(
+            icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+            label: Text(tr('Итоги года')),
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (context) => AlertDialog(
+                contentPadding: EdgeInsets.zero,
+                content: SizedBox(
+                  width: 650,
+                  height: 620,
+                  child: ListeningStatistics(
+                    app: app,
+                    initialYear: DateTime.now().year,
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: Text(
+                      MaterialLocalizations.of(context).closeButtonLabel,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
       SearchOptionsPanel(app: app),

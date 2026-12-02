@@ -90,10 +90,12 @@ class LocalFeatures {
 
   ListeningBucket bucket(Track track, DateTime now) {
     final day = dayKey(now);
-    return listening.putIfAbsent(
+    final bucket = listening.putIfAbsent(
       '$day/${track.id}',
       () => ListeningBucket(day, track.id, track.artist),
     );
+    bucket.title ??= track.title;
+    return bucket;
   }
 
   static String dayKey(DateTime value) {
@@ -107,16 +109,19 @@ class ListeningBucket {
     this.day,
     this.trackId,
     this.artist, {
+    this.title,
     this.plays = 0,
     this.milliseconds = 0,
   });
   final String day, trackId, artist;
+  String? title;
   int plays, milliseconds;
   String get key => '$day/$trackId';
   Map<String, dynamic> toJson() => {
     'day': day,
     'trackId': trackId,
     'artist': artist,
+    if (title != null) 'title': title,
     'plays': plays,
     'milliseconds': milliseconds,
   };
@@ -132,6 +137,7 @@ class ListeningBucket {
       day,
       id,
       artist,
+      title: raw['title'] is String ? raw['title'] : null,
       plays: max(0, (raw['plays'] as num?)?.toInt() ?? 0),
       milliseconds: max(0, (raw['milliseconds'] as num?)?.toInt() ?? 0),
     );
@@ -141,15 +147,53 @@ class ListeningBucket {
 class ListeningSummary {
   ListeningSummary(Iterable<ListeningBucket> buckets) {
     for (final bucket in buckets) {
+      if (bucket.plays == 0 && bucket.milliseconds == 0) continue;
       plays += bucket.plays;
       milliseconds += bucket.milliseconds;
       daily[bucket.day] = (daily[bucket.day] ?? 0) + bucket.milliseconds;
       artists[bucket.artist] =
           (artists[bucket.artist] ?? 0) + bucket.milliseconds;
+      trackPlays[bucket.trackId] =
+          (trackPlays[bucket.trackId] ?? 0) + bucket.plays;
+      if (bucket.title != null || !trackLabels.containsKey(bucket.trackId)) {
+        trackLabels[bucket.trackId] = (
+          title: bucket.title,
+          artist: bucket.artist,
+        );
+      }
     }
   }
   int plays = 0, milliseconds = 0;
-  final Map<String, int> daily = {}, artists = {};
+  final Map<String, int> daily = {}, artists = {}, trackPlays = {};
+  final trackLabels = <String, ({String? title, String artist})>{};
+
+  String? get peakDay {
+    String? best;
+    for (final day in daily.keys) {
+      if (daily[day]! > 0 &&
+          (best == null ||
+              daily[day]! > daily[best]! ||
+              (daily[day] == daily[best] && day.compareTo(best) < 0))) {
+        best = day;
+      }
+    }
+    return best;
+  }
+
+  int get longestStreak {
+    DateTime? previous;
+    var streak = 0, longest = 0;
+    for (final day in daily.keys.toList()..sort()) {
+      // UTC midnight compares calendar dates across daylight-saving changes.
+      final date = DateTime.parse('${day}T00:00:00Z');
+      streak = previous != null && date.difference(previous).inDays == 1
+          ? streak + 1
+          : 1;
+      longest = max(longest, streak);
+      previous = date;
+    }
+    return longest;
+  }
 }
 
 /// Accounts only advancing audio and caps seeks by elapsed monotonic time.

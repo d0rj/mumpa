@@ -55,6 +55,20 @@ const featureMessages = <String, String>{
   'Последние 7 дней': 'Last 7 days',
   'Последние 30 дней': 'Last 30 days',
   'Итоги {0} года': '{0} year in review',
+  'Итоги года': 'Year in review',
+  'За этот год пока нет записанных прослушиваний.':
+      'No listens recorded for this year yet.',
+  'Разных треков: {0} · исполнителей: {1}':
+      'Distinct tracks: {0} · artists: {1}',
+  'Дней с музыкой: {0} · подряд: {1}':
+      'Days with music: {0} · longest streak: {1}',
+  'Самый музыкальный день: {0} · {1} мин':
+      'Biggest listening day: {0} · {1} min',
+  'Исполнитель года': 'Artist of the year',
+  'Топ треков по прослушиваниям': 'Top tracks by play count',
+  'Удалённый трек': 'Removed track',
+  'Скопировать итоги': 'Copy year in review',
+  'Итоги скопированы': 'Year in review copied',
   '{0} минут · {1} прослушиваний': '{0} minutes · {1} listens',
   'Календарь прослушиваний': 'Listening calendar',
   'Любимые исполнители': 'Favorite artists',

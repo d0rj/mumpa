@@ -405,6 +405,7 @@ class ProfileTransfer {
         existingFeatures.listening[entry.key] = entry.value;
       } else {
         old.plays = math.max(old.plays, entry.value.plays);
+        old.title ??= entry.value.title;
         old.milliseconds = math.max(old.milliseconds, entry.value.milliseconds);
       }
     }

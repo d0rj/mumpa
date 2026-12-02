@@ -335,7 +335,9 @@ class ListeningStatistics extends StatefulWidget {
     super.key,
     required this.app,
     this.embedded = false,
+    this.initialYear,
   });
+  final int? initialYear;
   final AppController app;
   final bool embedded;
   @override
@@ -343,27 +345,29 @@ class ListeningStatistics extends StatefulWidget {
 }
 
 class _ListeningStatisticsState extends State<ListeningStatistics> {
-  String period = '30';
+  late String period = widget.initialYear == null
+      ? '30'
+      : 'year:${widget.initialYear}';
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.app.library,
     builder: (_, _) {
       final now = DateTime.now();
-      final year = int.tryParse(period.replaceFirst('year:', '')) ?? now.year;
-      final since = period.startsWith('year:')
+      final annual = period.startsWith('year:');
+      final year = annual ? int.parse(period.substring(5)) : now.year;
+      final since = annual
           ? DateTime(year)
-          : DateTime(
-              now.year,
-              now.month,
-              now.day,
-            ).subtract(Duration(days: int.parse(period) - 1));
-      final until = period.startsWith('year:') ? DateTime(year, 12, 31) : now;
+          : DateTime(now.year, now.month, now.day - int.parse(period) + 1);
+      final until = annual && year != now.year ? DateTime(year, 12, 31) : now;
       final stats = widget.app.library.listeningSummary(
         since: since,
         until: until,
       );
-      final artists = stats.artists.entries.toList()
-        ..sort((a, b) => b.value.compareTo(a.value));
+      final artists = stats.artists.entries.where((e) => e.value > 0).toList()
+        ..sort((a, b) {
+          final order = b.value.compareTo(a.value);
+          return order != 0 ? order : a.key.compareTo(b.key);
+        });
       final years = {
         now.year,
         ...widget.app.library.features.listening.values.map(
@@ -398,59 +402,73 @@ class _ListeningStatisticsState extends State<ListeningStatistics> {
             ],
             onChanged: (v) => setState(() => period = v!),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 20),
-            child: Text(
-              tr('{0} минут · {1} прослушиваний', [
-                stats.milliseconds ~/ 60000,
-                stats.plays,
-              ]),
-              style: Theme.of(context).textTheme.titleLarge,
+          if (annual && stats.daily.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Text(tr('За этот год пока нет записанных прослушиваний.')),
+            )
+          else ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Text(
+                tr('{0} минут · {1} прослушиваний', [
+                  stats.milliseconds ~/ 60000,
+                  stats.plays,
+                ]),
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
             ),
-          ),
-          Text(tr('Календарь прослушиваний')),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 4,
-            runSpacing: 4,
-            children: [
-              for (
-                var day = since;
-                !day.isAfter(until);
-                day = DateTime(day.year, day.month, day.day + 1)
-              )
-                Tooltip(
-                  message:
-                      '${LocalFeatures.dayKey(day)} · ${(stats.daily[LocalFeatures.dayKey(day)] ?? 0) ~/ 60000} ${tr('мин')}',
-                  child: Semantics(
-                    label:
-                        '${LocalFeatures.dayKey(day)}: ${(stats.daily[LocalFeatures.dayKey(day)] ?? 0) ~/ 60000} ${tr('мин')}',
-                    child: Container(
-                      width: 18,
-                      height: 18,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(3),
-                        color: Color.lerp(
-                          const Color(0xFF29332B),
-                          accent,
-                          ((stats.daily[LocalFeatures.dayKey(day)] ?? 0) /
-                                  3600000)
-                              .clamp(0.0, 1.0),
+            if (annual)
+              _YearHighlights(
+                stats: stats,
+                library: widget.app.library,
+                artists: artists,
+                year: year,
+              ),
+            Text(tr('Календарь прослушиваний')),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              children: [
+                for (
+                  var day = since;
+                  !day.isAfter(until);
+                  day = DateTime(day.year, day.month, day.day + 1)
+                )
+                  Tooltip(
+                    message:
+                        '${LocalFeatures.dayKey(day)} · ${(stats.daily[LocalFeatures.dayKey(day)] ?? 0) ~/ 60000} ${tr('мин')}',
+                    child: Semantics(
+                      label:
+                          '${LocalFeatures.dayKey(day)}: ${(stats.daily[LocalFeatures.dayKey(day)] ?? 0) ~/ 60000} ${tr('мин')}',
+                      child: Container(
+                        width: 18,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(3),
+                          color: Color.lerp(
+                            const Color(0xFF29332B),
+                            accent,
+                            ((stats.daily[LocalFeatures.dayKey(day)] ?? 0) /
+                                    3600000)
+                                .clamp(0.0, 1.0),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Text(tr('Любимые исполнители')),
-          for (final artist in artists.take(20))
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(artist.key),
-              trailing: Text('${artist.value ~/ 60000} ${tr('мин')}'),
+              ],
             ),
+            const SizedBox(height: 20),
+            Text(tr('Любимые исполнители')),
+            for (final artist in artists.take(20))
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(artist.key),
+                trailing: Text('${artist.value ~/ 60000} ${tr('мин')}'),
+              ),
+          ],
           Text(
             tr(
               'Подробные данные собираются с момента обновления. Прошлые периоды не восстанавливаются из общих счётчиков.',
@@ -461,6 +479,109 @@ class _ListeningStatisticsState extends State<ListeningStatistics> {
       );
     },
   );
+}
+
+class _YearHighlights extends StatelessWidget {
+  const _YearHighlights({
+    required this.stats,
+    required this.library,
+    required this.artists,
+    required this.year,
+  });
+  final ListeningSummary stats;
+  final LibraryRepository library;
+  final List<MapEntry<String, int>> artists;
+  final int year;
+
+  @override
+  Widget build(BuildContext context) {
+    final songs = library.recapTracks(stats);
+    final peak = stats.peakDay;
+    final details = [
+      tr('Разных треков: {0} · исполнителей: {1}', [
+        songs.length,
+        stats.artists.length,
+      ]),
+      tr('Дней с музыкой: {0} · подряд: {1}', [
+        stats.daily.length,
+        stats.longestStreak,
+      ]),
+      if (peak != null)
+        tr('Самый музыкальный день: {0} · {1} мин', [
+          MaterialLocalizations.of(
+            context,
+          ).formatShortMonthDay(DateTime.parse(peak)),
+          stats.daily[peak]! ~/ 60000,
+        ]),
+    ];
+    final top = [
+      for (final song in songs.where((s) => s.plays > 0).take(5))
+        '${song.title ?? tr('Удалённый трек')} — ${song.artist} · ${song.plays}',
+    ];
+    final heading = tr('Топ треков по прослушиваниям');
+    return Card(
+      margin: const EdgeInsets.only(bottom: 20),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (artists.isNotEmpty) ...[
+              Text(
+                '${tr('Исполнитель года')} · ${artists.first.value ~/ 60000} ${tr('мин')}',
+                style: const TextStyle(color: accent),
+              ),
+              Text(
+                artists.first.key,
+                style: Theme.of(context).textTheme.headlineMedium,
+              ),
+              const SizedBox(height: 12),
+            ],
+            for (final line in details)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(line),
+              ),
+            if (top.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(heading, style: Theme.of(context).textTheme.titleMedium),
+              for (final (index, line) in top.indexed)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('${index + 1}. $line'),
+                ),
+            ],
+            const SizedBox(height: 8),
+            TextButton.icon(
+              icon: const Icon(Icons.copy_rounded),
+              label: Text(tr('Скопировать итоги')),
+              onPressed: () async {
+                final text = [
+                  'Mumpa · ${tr('Итоги {0} года', [year])}',
+                  tr('{0} минут · {1} прослушиваний', [
+                    stats.milliseconds ~/ 60000,
+                    stats.plays,
+                  ]),
+                  ...details,
+                  if (artists.isNotEmpty)
+                    '${tr('Исполнитель года')}: ${artists.first.key} · ${artists.first.value ~/ 60000} ${tr('мин')}',
+                  if (top.isNotEmpty) heading,
+                  for (final (index, line) in top.indexed)
+                    '${index + 1}. $line',
+                ].join('\n');
+                await Clipboard.setData(ClipboardData(text: text));
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(tr('Итоги скопированы'))),
+                  );
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 Future<void> editTrackMetadata(

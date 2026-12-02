@@ -30,6 +30,43 @@ void main() {
   });
 
   test(
+    'year recap uses dated activity, joins variants and retains deleted titles',
+    () async {
+      await library.upsert([
+        _track('a'),
+        _track('alias', title: 'Song a'),
+        _track('gone'),
+      ]);
+      void listen(String id, DateTime date, int plays, int time) {
+        library.features.bucket(library.byId(id)!, date).plays += plays;
+        library.recordListeningTime(id, time, at: date);
+      }
+
+      listen('a', DateTime(2023, 12, 31), 10, 30000);
+      listen('a', DateTime(2024, 2, 28), 1, 20000);
+      listen('alias', DateTime(2024, 2, 29), 2, 30000);
+      listen('gone', DateTime(2024, 3, 1), 1, 30000);
+      listen('a', DateTime(2024, 12, 31), 0, 1000);
+      listen('a', DateTime(2025, 1, 1), 10, 30000);
+      await library.removeTracks(['gone']);
+      await library.load();
+      expect(library.byId('gone'), isNull);
+      final year = library.listeningSummary(
+        since: DateTime(2024),
+        until: DateTime(2024, 12, 31),
+      );
+      expect(year.plays, 4);
+      expect(year.milliseconds, 81000);
+      expect(year.daily.length, 4);
+      expect(year.longestStreak, 3);
+      expect(year.peakDay, '2024-02-29');
+      expect(library.recapTracks(year), [
+        (title: 'Song a', artist: 'Band', plays: 3),
+        (title: 'Song gone', artist: 'Band', plays: 1),
+      ]);
+    },
+  );
+  test(
     'playlist ranking includes a source played through another offline version',
     () async {
       final remote = Track(

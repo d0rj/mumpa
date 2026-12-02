@@ -86,6 +86,8 @@ void main() {
         );
         await library.addToPlaylist(playlist.id, ['download', 'import']);
         await library.recordListen('download', playlistId: playlist.id);
+        library.recordListeningTime('download', 30000);
+        library.recordListeningTime('download', 30000);
         final torrents = TorrentService(
           endpoint: () async => throw StateError('No network'),
         );
@@ -158,6 +160,15 @@ void main() {
       expect(find.byKey(const ValueKey('device-top-50')), findsOneWidget);
       expect(find.text('Часто слушаешь'), findsOneWidget);
       await screenshot('home-listening');
+      await tester.tap(find.text('Итоги года'));
+      await tester.pumpAndSettle();
+      expect(find.text('Разных треков: 1 · исполнителей: 1'), findsOneWidget);
+      expect(find.text('Исполнитель года · 1 мин'), findsOneWidget);
+      expect(find.text('1. Скачанный трек — Исполнитель · 1'), findsOneWidget);
+      expect(find.text('Скопировать итоги'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      Navigator.of(tester.element(find.byType(AlertDialog))).pop();
+      await tester.pumpAndSettle();
       final shelf = find.byKey(const ValueKey('home-release-shelf'));
       await tester.ensureVisible(shelf);
       await tester.pumpAndSettle();

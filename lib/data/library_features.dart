@@ -40,16 +40,44 @@ extension LibraryFeatureOperations on LibraryRepository {
     return resolveSmartPlaylist(playlist);
   }
 
-  ListeningSummary listeningSummary({DateTime? since, DateTime? until}) =>
-      ListeningSummary(
-        features.listening.values.where(
-          (b) =>
-              (since == null ||
-                  b.day.compareTo(LocalFeatures.dayKey(since)) >= 0) &&
-              (until == null ||
-                  b.day.compareTo(LocalFeatures.dayKey(until)) <= 0),
+  ListeningSummary listeningSummary({DateTime? since, DateTime? until}) {
+    final first = since == null ? null : LocalFeatures.dayKey(since);
+    final last = until == null ? null : LocalFeatures.dayKey(until);
+    return ListeningSummary(
+      features.listening.values.where(
+        (b) =>
+            (first == null || b.day.compareTo(first) >= 0) &&
+            (last == null || b.day.compareTo(last) <= 0),
+      ),
+    );
+  }
+
+  List<({String? title, String artist, int plays})> recapTracks(
+    ListeningSummary stats,
+  ) {
+    final counts = <String, int>{};
+    for (final entry in stats.trackPlays.entries) {
+      final track = byId(entry.key);
+      final id = track == null
+          ? entry.key
+          : trackMatches.groupFor(track).variants.first.id;
+      counts[id] = (counts[id] ?? 0) + entry.value;
+    }
+    final ranked = counts.entries.toList()
+      ..sort((a, b) {
+        final order = b.value.compareTo(a.value);
+        return order != 0 ? order : a.key.compareTo(b.key);
+      });
+    return [
+      for (final entry in ranked)
+        (
+          title: byId(entry.key)?.title ?? stats.trackLabels[entry.key]?.title,
+          artist:
+              byId(entry.key)?.artist ?? stats.trackLabels[entry.key]!.artist,
+          plays: entry.value,
         ),
-      );
+    ];
+  }
 
   void recordListeningTime(String id, int milliseconds, {DateTime? at}) {
     final track = byId(id);
